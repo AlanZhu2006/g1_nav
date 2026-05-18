@@ -1,0 +1,71 @@
+# g1nav 镜像: 在机器人现有的 ros2-humble 镜像上补齐 Nav2 / RealSense / SDK
+# 构建用 docker/build.sh (它会把 unitree_sdk2_python / cyclonedds / libssl1.1 放入上下文)
+FROM ros2-humble:ubuntu22.04
+SHELL ["/bin/bash", "-c"]
+
+# 基础镜像里的 ROS apt GPG 密钥已过期, 且存放在旧式 keyring(/etc/apt/trusted.gpg)
+# -> 用 apt-key 刷新该 keyring, 否则 ros2 索引刷不动 -> 装包 404/验签失败
+RUN apt-get update -o Acquire::AllowInsecureRepositories=true || true \
+ && apt-get install -y --allow-unauthenticated curl ca-certificates gnupg \
+ && curl -fsSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key | apt-key add - \
+ && rm -rf /var/lib/apt/lists/*
+
+# Nav2 / RealSense / 编译工具
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ros-humble-navigation2 \
+      ros-humble-nav2-bringup \
+      ros-humble-nav2-mppi-controller \
+      ros-humble-nav2-collision-monitor \
+      ros-humble-realsense2-camera \
+      ros-humble-cv-bridge \
+      ros-humble-image-transport \
+      ros-humble-tf-transformations \
+      python3-pip python3-dev build-essential git \
+ && rm -rf /var/lib/apt/lists/*
+
+# Cyclone DDS C 库: 复用宿主机已编译好的 0.10.5 (build.sh 放入上下文)
+COPY cyclonedds_install /opt/cyclonedds
+ENV CYCLONEDDS_HOME=/opt/cyclonedds
+RUN echo /opt/cyclonedds/lib > /etc/ld.so.conf.d/cyclonedds.conf && ldconfig
+
+# YOLOv8 + cyclonedds Python 绑定(==0.10.2, 与 C 库 0.10.x 配套)
+RUN pip3 install --no-cache-dir numpy cyclonedds==0.10.2 ultralytics
+
+# Unitree Python SDK (含 G1 LocoClient)
+# 用 editable 安装(-e): 该 SDK 的 setup.py packages 列表过时, 普通 wheel 安装会漏掉
+# g1/b2/h1/comm 子包; -e 直接用完整源码目录 (与宿主机一致)
+COPY unitree_sdk2_python /opt/unitree_sdk2_python
+RUN pip3 install --no-cache-dir -e /opt/unitree_sdk2_python
+
+# === 以下为追加层, 放末尾以保留上面 (尤其 torch) 的构建缓存 ===
+
+# 修复1: 基础镜像缺 colcon, 编译 ROS2 工作区需要
+# 用 pip 装 (PyPI 上 colcon 是纯 Python, 体积小且稳, 绕开极慢的 packages.ros.org)
+RUN pip3 install --no-cache-dir --retries 15 --timeout 90 colcon-common-extensions
+
+# 修复2: 宿主机编译的 libddsc.so 依赖 OpenSSL 1.1, 而 22.04 默认是 3.0
+#        -> 从宿主机复制匹配的 libssl.so.1.1 / libcrypto.so.1.1 (build.sh 放入上下文)
+COPY ssl11/ /opt/cyclonedds/lib/
+RUN ldconfig
+
+# 修复3: ROS Humble 的 cv_bridge C 扩展按 numpy 1.x 编译, 而 torch/ultralytics
+#        会装 numpy 2.x -> "_ARRAY_API not found", cv_bridge 崩。锁回 numpy 1.x
+RUN pip3 install --no-cache-dir 'numpy<2'
+
+# Foxglove bridge: 把 DDS 话题经 websocket 暴露给 Mac 上的 Foxglove Studio
+RUN for i in $(seq 1 10); do \
+      apt-get update && apt-get install -y --no-install-recommends \
+        ros-humble-foxglove-bridge && break || { echo "retry $i"; sleep 20; }; \
+    done \
+ && rm -rf /var/lib/apt/lists/*
+
+# FAST-LIO2 定位编译依赖 + 对齐 tf2 栈版本 (基础镜像 tf2_ros 旧, 与新版
+# tf2_geometry_msgs 头文件不兼容 -> 一起升级到一致版本)
+RUN for i in $(seq 1 10); do \
+      apt-get update && apt-get install -y --no-install-recommends \
+        ros-humble-pcl-ros ros-humble-tf2-eigen ros-humble-tf2-geometry-msgs \
+        ros-humble-tf2 ros-humble-tf2-ros ros-humble-tf2-msgs \
+        ros-humble-tf2-sensor-msgs && break \
+      || { echo "retry $i"; sleep 20; }; \
+    done \
+ && rm -rf /var/lib/apt/lists/*

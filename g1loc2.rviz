@@ -1,0 +1,68 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 2
+      Plane Cell Count: 40
+      Color: 100; 100; 100
+    - Class: rviz_default_plugins/PointCloud2
+      Name: PriorMap
+      Enabled: true
+      Topic:
+        Value: /prior_map
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+      Style: Points
+      Size (Pixels): 2
+      Color Transformer: AxisColor
+      Axis: Z
+    - Class: rviz_default_plugins/PointCloud2
+      Name: LiveScan
+      Enabled: true
+      Topic:
+        Value: /cloud_registered_1
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+      Style: Points
+      Size (Pixels): 3
+      Color Transformer: FlatColor
+      Color: 255; 60; 60
+    - Class: rviz_default_plugins/Odometry
+      Name: RobotPose
+      Enabled: true
+      Topic:
+        Value: /baselink2map
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+      Keep: 1
+      Shape: Arrow
+      Covariance:
+        Value: false
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: true
+      Marker Scale: 3
+  Global Options:
+    Background Color: 38; 38; 38
+    Fixed Frame: map
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Name: Current View
+      Distance: 45
+      Focal Point:
+        X: -11.0
+        Y: 9.0
+        Z: 0.0
+      Pitch: 1.0
+      Yaw: 0.78
+Window Geometry:
+  Height: 1000
+  Width: 1600

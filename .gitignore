@@ -1,0 +1,15 @@
+# ROS/colcon generated output
+build/
+install/
+log/
+**/build/
+**/install/
+**/log/
+
+# Runtime/cache files
+__pycache__/
+*.pyc
+*.log
+
+# Local Open3D build artifacts over GitHub's 100 MB object limit
+loc_ws/open3d141/

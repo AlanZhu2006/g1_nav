@@ -1,0 +1,208 @@
+# Nav2 —— 地图 PointGoal 导航配置 (基于先验地图)
+# 与 nav2_local.yaml(纯局部无地图) 的区别:
+#   * 加 map_server, 加载 2D 先验地图
+#   * global_frame = map (在先验地图上做全局规划)
+#   * global_costmap 用 static_layer(先验地图) + obstacle_layer(实时Livox)
+#   * 定位由 FAST_LIO_LOCALIZATION 提供 map->odom TF (不用 AMCL)
+#   * collision_monitor 接线修正: controller-> cmd_vel_raw -> collision_monitor -> cmd_vel
+
+map_server:
+  ros__parameters:
+    use_sim_time: false
+    yaml_filename: "/workspace/maps/manual_edits/final_map.yaml"
+    topic_name: "map"
+    frame_id: "map"
+
+bt_navigator:
+  ros__parameters:
+    use_sim_time: false
+    global_frame: map
+    robot_base_frame: base_link
+    odom_topic: /Odometry_loc
+    bt_loop_duration: 10
+    default_server_timeout: 20
+    plugin_lib_names:
+      - nav2_compute_path_to_pose_action_bt_node
+      - nav2_compute_path_through_poses_action_bt_node
+      - nav2_smooth_path_action_bt_node
+      - nav2_follow_path_action_bt_node
+      - nav2_spin_action_bt_node
+      - nav2_wait_action_bt_node
+      - nav2_back_up_action_bt_node
+      - nav2_clear_costmap_service_bt_node
+      - nav2_is_stuck_condition_bt_node
+      - nav2_goal_reached_condition_bt_node
+      - nav2_goal_updated_condition_bt_node
+      - nav2_is_path_valid_condition_bt_node
+      - nav2_rate_controller_bt_node
+      - nav2_distance_controller_bt_node
+      - nav2_speed_controller_bt_node
+      - nav2_recovery_node_bt_node
+      - nav2_pipeline_sequence_bt_node
+      - nav2_round_robin_node_bt_node
+      - nav2_remove_passed_goals_action_bt_node
+      - nav2_transform_available_condition_bt_node
+      - nav2_time_expired_condition_bt_node
+      - nav2_navigate_to_pose_action_bt_node
+      - nav2_navigate_through_poses_action_bt_node
+
+controller_server:
+  ros__parameters:
+    use_sim_time: false
+    controller_frequency: 20.0
+    min_x_velocity_threshold: 0.02
+    min_theta_velocity_threshold: 0.05
+    failure_tolerance: 0.3
+    transform_tolerance: 1.0
+    controller_plugins: ["FollowPath"]
+    progress_checker_plugins: ["progress_checker"]
+    goal_checker_plugins: ["goal_checker"]
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.5
+      movement_time_allowance: 12.0
+    goal_checker:
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.30
+      yaw_goal_tolerance: 0.40
+      stateful: true
+    # MPPI: 对腿式机器人晃动鲁棒性比 DWB 好
+    FollowPath:
+      plugin: "nav2_mppi_controller::MPPIController"
+      time_steps: 56
+      model_dt: 0.05
+      batch_size: 2000
+      vx_std: 0.2
+      wz_std: 0.4
+      vx_max: 0.30
+      vx_min: -0.15
+      wz_max: 0.40
+      iteration_count: 1
+      motion_model: "DiffDrive"
+      visualize: false
+      critics: ["ConstraintCritic", "GoalCritic", "GoalAngleCritic",
+                "PathAlignCritic", "PathFollowCritic", "PathAngleCritic",
+                "PreferForwardCritic", "ObstaclesCritic"]
+      ObstaclesCritic:
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.55
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: false
+      global_frame: odom
+      robot_base_frame: base_link
+      update_frequency: 8.0
+      transform_tolerance: 1.0
+      publish_frequency: 4.0
+      rolling_window: true
+      width: 5
+      height: 5
+      resolution: 0.05
+      robot_radius: 0.35
+      plugins: ["obstacle_layer", "inflation_layer"]
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: cloud
+        cloud:
+          topic: /cloud_registered_body_1
+          data_type: "PointCloud2"
+          marking: true
+          clearing: true
+          max_obstacle_height: 1.8
+          min_obstacle_height: 0.10
+          obstacle_max_range: 6.0
+          raytrace_max_range: 7.0
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.55
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: false
+      global_frame: map
+      robot_base_frame: base_link
+      update_frequency: 3.0
+      transform_tolerance: 1.0
+      publish_frequency: 2.0
+      rolling_window: false
+      track_unknown_space: true
+      resolution: 0.05
+      robot_radius: 0.35
+      # static(先验地图) + obstacle(实时Livox) + inflation
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: true
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        observation_sources: cloud
+        cloud:
+          topic: /cloud_registered_body_1
+          data_type: "PointCloud2"
+          marking: true
+          clearing: true
+          max_obstacle_height: 1.8
+          min_obstacle_height: 0.10
+          obstacle_max_range: 7.0
+          raytrace_max_range: 8.0
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.55
+
+planner_server:
+  ros__parameters:
+    use_sim_time: false
+    expected_planner_frequency: 5.0
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_navfn_planner/NavfnPlanner"
+      tolerance: 0.5
+      use_astar: true
+      allow_unknown: true
+
+behavior_server:
+  ros__parameters:
+    use_sim_time: false
+    local_frame: odom
+    global_frame: map
+    robot_base_frame: base_link
+    behavior_plugins: ["spin", "backup", "wait"]
+    spin:
+      plugin: "nav2_behaviors/Spin"
+    backup:
+      plugin: "nav2_behaviors/BackUp"
+    wait:
+      plugin: "nav2_behaviors/Wait"
+
+# 碰撞监视器 —— 最后一道防线
+# 接线: controller_server 输出 remap 成 cmd_vel_raw -> collision_monitor -> cmd_vel
+collision_monitor:
+  ros__parameters:
+    use_sim_time: false
+    base_frame_id: "base_link"
+    odom_frame_id: "odom"
+    cmd_vel_in_topic: "cmd_vel_raw"
+    cmd_vel_out_topic: "cmd_vel"
+    transform_tolerance: 1.0
+    source_timeout: 1.0
+    polygons: ["stop_zone"]
+    stop_zone:
+      type: "circle"
+      radius: 0.55
+      action_type: "stop"
+      min_points: 4
+      visualize: true
+      polygon_pub_topic: "stop_zone"
+    observation_sources: ["cloud"]
+    cloud:
+      type: "pointcloud"
+      topic: "/cloud_registered_body_1"
+      min_height: 0.10
+      max_height: 1.8

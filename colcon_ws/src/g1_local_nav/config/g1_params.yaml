@@ -1,0 +1,41 @@
+# g1_local_nav 自定义节点参数
+# 用法: ros2 run / launch 时通过 --params-file 加载
+
+cmd_vel_to_g1:
+  ros__parameters:
+    network_interface: "eth0"   # G1 内网网卡 (192.168.123.x)
+    domain_id: 0
+    max_vx: 0.30                # m/s   前后速度上限
+    max_vy: 0.20                # m/s   侧移速度上限
+    max_vyaw: 0.40              # rad/s 转向速度上限
+    cmd_timeout: 0.5            # s     cmd_vel 断流看门狗
+    publish_rate: 10.0          # Hz    向 G1 下发频率
+    enable: false               # 安全闸: true 才真正下发速度
+
+g1_odom_publisher:
+  ros__parameters:
+    network_interface: "eth0"
+    domain_id: 0
+    odom_frame: "odom"
+    base_frame: "base_link"
+    dds_topic: "rt/odommodestate"
+
+yolo_target_node:
+  ros__parameters:
+    model: "yolov8n.pt"         # 建议换 TensorRT 引擎 yolov8n.engine 提速
+    target_class: "person"
+    conf: 0.5
+    color_topic: "/camera/camera/color/image_raw"
+    depth_topic: "/camera/camera/aligned_depth_to_color/image_raw"
+    info_topic: "/camera/camera/color/camera_info"
+    depth_unit: 0.001
+
+simple_follower:
+  ros__parameters:
+    follow_distance: 1.2
+    dist_deadband: 0.20
+    k_yaw: 1.5
+    k_vx: 0.6
+    max_vx: 0.25
+    max_vyaw: 0.4
+    target_timeout: 0.7
